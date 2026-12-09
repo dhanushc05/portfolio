@@ -1,145 +1,153 @@
-/* 3D effects: star field, rotating bar chart, card tilt. No libraries needed. */
-(() => {
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const color = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+// Mark JS as available so reveal animations only run when scripts work
+document.documentElement.classList.add('js');
 
-  // Size a canvas sharply for the screen; returns its drawing context and size
-  function fit(cv) {
-    const d = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight;
-    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) {
-      cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+const $ = (s, c = document) => c.querySelector(s);
+const $$ = (s, c = document) => [...c.querySelectorAll(s)];
+
+// Footer year
+$('#yr').textContent = new Date().getFullYear();
+
+// Mobile menu toggle
+const burger = $('#burger'), menu = $('#menu');
+burger.addEventListener('click', () => {
+  const open = menu.classList.toggle('open');
+  burger.setAttribute('aria-expanded', open);
+  burger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+});
+$$('#menu a').forEach(a => a.addEventListener('click', () => {
+  menu.classList.remove('open');
+  burger.setAttribute('aria-expanded', 'false');
+}));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.classList.remove('open'); });
+
+// Scroll reveal
+const io = new IntersectionObserver(entries => {
+  entries.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
+}, { threshold: 0.12 });
+$$('.reveal').forEach(el => io.observe(el));
+
+// Active nav link highlighting
+const links = $$('#menu a');
+const spy = new IntersectionObserver(entries => {
+  entries.forEach(en => {
+    if (en.isIntersecting) {
+      links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + en.target.id));
     }
-    const g = cv.getContext('2d');
-    g.setTransform(d, 0, 0, d, 0, 0);
-    g.clearRect(0, 0, w, h);
-    return [g, w, h];
-  }
+  });
+}, { rootMargin: '-45% 0px -50% 0px' });
+$$('main section[id]').forEach(s => spy.observe(s));
 
-  /* ---------- 1) 3D particle field behind the page ---------- */
-  const sky = document.createElement('canvas');
-  sky.className = 'sky';
-  sky.setAttribute('aria-hidden', 'true');
-  document.body.prepend(sky);
-  const dots = Array.from({ length: innerWidth < 700 ? 70 : 160 }, () => ({
-    x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random(), c: Math.random() * 3 | 0
-  }));
-  let mx = 0, my = 0;
-  addEventListener('pointermove', e => {
-    mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5;
+// Back-to-top button
+const topBtn = $('#top');
+window.addEventListener('scroll', () => topBtn.classList.toggle('show', window.scrollY > 500), { passive: true });
+topBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+
+// Contact form: validation, then opens the visitor's email app (no backend needed)
+const form = $('#form'), status = $('#status');
+const rules = {
+  name: v => v.trim().length >= 2 || 'Enter your name (at least 2 characters).',
+  email: v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || 'Enter a valid email address.',
+  subject: v => v.trim().length >= 3 || 'Enter a subject (at least 3 characters).',
+  message: v => v.trim().length >= 10 || 'Write a message of at least 10 characters.'
+};
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  let ok = true;
+  for (const [id, check] of Object.entries(rules)) {
+    const field = $('#' + id), res = check(field.value);
+    $('#e-' + id).textContent = res === true ? '' : res;
+    field.classList.toggle('bad', res !== true);
+    if (res !== true) ok = false;
+  }
+  if (!ok) { status.textContent = 'Please fix the highlighted fields.'; return; }
+  const body = `${$('#message').value}\n\nFrom: ${$('#name').value} (${$('#email').value})`;
+  window.location.href = `mailto:dhanushc1005@gmail.com?subject=${encodeURIComponent($('#subject').value)}&body=${encodeURIComponent(body)}`;
+  status.textContent = 'Opening your email app…';
+});
+
+
+/* ===================== EXTRA EFFECTS ===================== */
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// 1) Scroll progress bar at the top of the page
+const bar = document.createElement('div');
+bar.className = 'progress';
+document.body.append(bar);
+window.addEventListener('scroll', () => {
+  const max = document.documentElement.scrollHeight - innerHeight;
+  bar.style.width = (max > 0 ? (scrollY / max) * 100 : 0) + '%';
+}, { passive: true });
+
+// 2) Typing effect on the hero role (edit the words below)
+const roleEl = $('.hero h2');
+const roles = ['Data Analyst', 'Python Backend Developer', 'Power BI Dashboard Builder'];
+if (roleEl && !reduce) {
+  roleEl.textContent = '';
+  const text = document.createElement('span');
+  const caret = document.createElement('span');
+  caret.className = 'cursor';
+  caret.setAttribute('aria-hidden', 'true');
+  roleEl.append(text, caret);
+  let r = 0, i = 0, deleting = false;
+  (function type() {
+    const word = roles[r];
+    i += deleting ? -1 : 1;
+    text.textContent = word.slice(0, i);
+    let delay = deleting ? 40 : 85;
+    if (!deleting && i === word.length) { deleting = true; delay = 1600; }
+    else if (deleting && i === 0) { deleting = false; r = (r + 1) % roles.length; delay = 400; }
+    setTimeout(type, delay);
+  })();
+}
+
+// 3) Cursor spotlight + 3D tilt on project cards (mouse devices only)
+if (matchMedia('(hover: hover)').matches && !reduce) {
+  const glow = document.createElement('div');
+  glow.className = 'glow';
+  document.body.append(glow);
+  window.addEventListener('mousemove', e => {
+    glow.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
   }, { passive: true });
 
-  function drawSky(dt) {
-    const [g, w, h] = fit(sky);
-    const cols = [color('--accent'), color('--accent2'), color('--accent3')];
-    const pts = dots.map(p => {
-      p.z -= dt * .04; if (p.z <= 0) p.z += 1;      // fly towards the viewer
-      const s = 1 / (p.z + .35);
-      return { x: w / 2 + (p.x - mx * .3) * w * .45 * s, y: h / 2 + (p.y - my * .3) * h * .45 * s,
-               s, a: Math.min(1, (1 - p.z) * 3) * .65, c: cols[p.c] };
+  $$('.project').forEach(card => {
+    card.addEventListener('mousemove', e => {
+      const b = card.getBoundingClientRect();
+      const x = (e.clientX - b.left) / b.width - 0.5;
+      const y = (e.clientY - b.top) / b.height - 0.5;
+      card.style.transform = `perspective(800px) rotateY(${x * 8}deg) rotateX(${-y * 8}deg) translateY(-6px)`;
     });
-    g.lineWidth = 1;
-    pts.forEach((a, i) => {
-      for (let j = i + 1; j < pts.length; j++) {
-        const b = pts[j], d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (d < 110) {
-          g.globalAlpha = (1 - d / 110) * Math.min(a.a, b.a) * .4;
-          g.strokeStyle = a.c;
-          g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
-        }
-      }
-      g.globalAlpha = a.a; g.fillStyle = a.c;
-      g.beginPath(); g.arc(a.x, a.y, a.s * 1.1, 0, 7); g.fill();
-    });
-    g.globalAlpha = 1;
-  }
-
-  /* ---------- 2) Rotating 3D bar chart in the hero ---------- */
-  const old = document.querySelector('.dash .bars');
-  let chart = null, angle = -.6, drag = null, t = 0;
-  if (old) {
-    chart = document.createElement('canvas');
-    chart.className = 'chart3d';
-    old.replaceWith(chart);
-    chart.addEventListener('pointerdown', e => { drag = e.clientX; chart.setPointerCapture(e.pointerId); });
-    chart.addEventListener('pointermove', e => {
-      if (drag === null) return;
-      angle += (e.clientX - drag) * .01; drag = e.clientX;
-      if (still) drawChart();
-    });
-    ['pointerup', 'pointercancel'].forEach(n => chart.addEventListener(n, () => { drag = null; }));
-  }
-  const heights = [[.4, .65, .5, .85, .7, .95], [.3, .45, .6, .5, .75, .6], [.2, .35, .3, .55, .45, .7]];
-  const born = performance.now();
-
-  function drawChart() {
-    if (!chart) return;
-    const [g, w, h] = fit(chart);
-    const cols = [color('--accent3'), color('--accent'), color('--accent2')];
-    const a = angle + (still ? 0 : Math.sin(t * .5) * .35), tilt = .5;
-    const scale = Math.min(w / 7.6, h / 5.2);
-    const project = (x, y, z) => {
-      const rx = x * Math.cos(a) - z * Math.sin(a), rz = x * Math.sin(a) + z * Math.cos(a);
-      const up = y * Math.cos(tilt) + rz * Math.sin(tilt), depth = rz * Math.cos(tilt) - y * Math.sin(tilt);
-      const p = 12 / (12 + depth);
-      return [w / 2 + rx * scale * p, h * .68 - up * scale * p, depth];
-    };
-    const face = (pts, fill, shade) => {
-      g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath();
-      g.fillStyle = fill; g.fill();
-      if (shade) { g.fillStyle = `rgba(0,0,0,${shade})`; g.fill(); }
-    };
-    // floor grid
-    g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1;
-    const line = (p, q) => { g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); };
-    for (let i = -3; i <= 3; i++) line(project(i, 0, -1.7), project(i, 0, 1.7));
-    for (let i = -1.5; i <= 1.5; i++) line(project(-3.1, 0, i), project(3.1, 0, i));
-
-    const grow = still ? 1 : Math.min(1, (performance.now() - born) / 1400);
-    const bars = [];
-    heights.forEach((row, r) => row.forEach((v, c) => {
-      const x = c - 2.5, z = (r - 1) * .95;
-      const wave = still ? 0 : Math.sin(t * 1.6 + c * .8 + r) * .07;
-      bars.push({ x, z, y: (v + wave) * 2.6 * (1 - Math.pow(1 - grow, 3)), c: cols[r], d: project(x, 0, z)[2] });
-    }));
-    bars.sort((p, q) => q.d - p.d).forEach(b => {   // far bars first
-      const s = .28, base = [[-s, -s], [s, -s], [s, s], [-s, s]];
-      const lo = base.map(([dx, dz]) => project(b.x + dx, 0, b.z + dz));
-      const hi = base.map(([dx, dz]) => project(b.x + dx, b.y, b.z + dz));
-      const sides = [0, 1, 2, 3].map(i => {
-        const j = (i + 1) % 4;
-        return { q: [lo[i], lo[j], hi[j], hi[i]], d: lo[i][2] + lo[j][2], i };
-      }).sort((p, q) => q.d - p.d);
-      sides.forEach(f => face(f.q, b.c, f.i % 2 ? .45 : .22));
-      face(hi, b.c, 0);
-    });
-  }
-
-  /* ---------- 3) 3D tilt on cards (project cards are handled in script.js) ---------- */
-  if (matchMedia('(hover: hover)').matches && !still) {
-    document.querySelectorAll('.card:not(.project), .dash').forEach(el => {
-      el.addEventListener('pointermove', e => {
-        if (drag !== null) return;
-        const b = el.getBoundingClientRect();
-        const x = (e.clientX - b.left) / b.width - .5, y = (e.clientY - b.top) / b.height - .5;
-        el.style.transform = `perspective(800px) rotateY(${x * 10}deg) rotateX(${-y * 10}deg) translateY(-4px)`;
-      });
-      el.addEventListener('pointerleave', () => { el.style.transform = ''; });
-    });
-  }
-
-  /* ---------- Animation loop ---------- */
-  if (still) {
-    const once = () => { drawSky(0); drawChart(); };
-    once();
-    addEventListener('resize', once);
-    addEventListener('click', () => requestAnimationFrame(once));   // redraw after theme change
-    return;
-  }
-  let last = performance.now();
-  requestAnimationFrame(function loop(now) {
-    const dt = Math.min((now - last) / 1000, .05); last = now; t += dt;
-    drawSky(dt);
-    if (chart && chart.getBoundingClientRect().bottom > 0) drawChart();
-    requestAnimationFrame(loop);
+    card.addEventListener('mouseleave', () => { card.style.transform = ''; });
   });
-})();
+}
+
+// 4) Color theme picker (remembers the choice in the browser)
+const themes = {
+  Sunset:  ['#ff6b4a', '#ff3d8b', '#ffc857'],
+  Ocean:   ['#0ea5e9', '#6366f1', '#f472b6'],
+  Emerald: ['#10b981', '#22d3ee', '#fbbf24'],
+  Violet:  ['#8b5cf6', '#ec4899', '#38e0c8']
+};
+const picker = document.createElement('div');
+picker.className = 'themes';
+picker.setAttribute('role', 'group');
+picker.setAttribute('aria-label', 'Color theme');
+function applyTheme(name) {
+  const [a, b, c] = themes[name];
+  const root = document.documentElement.style;
+  root.setProperty('--accent', a); root.setProperty('--accent2', b); root.setProperty('--accent3', c);
+  $$('button', picker).forEach(btn => btn.setAttribute('aria-pressed', btn.title === name));
+  try { localStorage.setItem('theme', name); } catch (e) { /* storage blocked: ignore */ }
+}
+Object.entries(themes).forEach(([name, [a, b]]) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.title = name;
+  btn.setAttribute('aria-label', name + ' theme');
+  btn.style.background = `linear-gradient(135deg, ${a}, ${b})`;
+  btn.addEventListener('click', () => applyTheme(name));
+  picker.append(btn);
+});
+document.body.append(picker);
+let saved = 'Sunset';
+try { saved = localStorage.getItem('theme') || 'Sunset'; } catch (e) { /* ignore */ }
+applyTheme(themes[saved] ? saved : 'Sunset');
